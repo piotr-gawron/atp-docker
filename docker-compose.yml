@@ -1,0 +1,53 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: atp_2
+      POSTGRES_USER: atp_2
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+        #    ports:
+        #      - "15432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U atp_2 -d atp_2" ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  atp-ocr:
+    image: atp-ocr
+    environment:
+      API_KEY: ${OCR_API_KEY}
+
+  atp-back:
+    image: atp-back
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/atp_2
+      SPRING_DATASOURCE_USERNAME: atp_2
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
+      OCR_API_SERVERS_0_URL: http://atp-ocr:8000
+      OCR_API_SERVERS_0_API-KEY: ${OCR_API_KEY}
+    depends_on:
+      db:
+        condition: service_healthy
+      atp-ocr:
+        condition: service_started
+
+  atp-front:
+    image: atp-front
+    depends_on:
+      - atp-back
+
+  proxy:
+    image: nginx:alpine
+    ports:
+      - "7778:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - atp-back
+      - atp-front
+
+volumes:
+  postgres_data:
